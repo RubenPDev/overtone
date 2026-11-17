@@ -1,3 +1,5 @@
+import { CrewCrowd, SEATED_TYPING, STANDING_CONSOLE, type CrowdMember } from '../../scene/crew/Character';
+import { lookFor } from '../../scene/crew/looks';
 import { useFrame } from '@react-three/fiber';
 import { useMemo } from 'react';
 import * as THREE from 'three';
@@ -284,9 +286,7 @@ export function ConsoleRings() {
     const top: Inst[] = [];
     const backs: Inst[] = [];
     const scr: Inst[][] = [[], [], []];
-    const coat: Inst[] = [];
-    const legs: Inst[] = [];
-    const heads: Inst[] = [];
+    const seated: CrowdMember[] = [];
     const chairs: Inst[] = [];
     const strip: Inst[] = [];
     for (const [k, d] of DESKS.entries()) {
@@ -313,9 +313,13 @@ export function ConsoleRings() {
       const [cx, cz] = out(1.05);
       if (staffed) continue;
       if (r() > 0.42) {
-        coat.push({ p: [cx, 1.05, cz], s: [0.48, 0.62, 0.32], ry });
-        legs.push({ p: [cx, 0.42, cz], s: [0.36, 0.5, 0.5], ry });
-        heads.push({ p: [cx, 1.55, cz], s: [0.24, 0.27, 0.24], ry });
+        const [sx, sz] = out(1.03);
+        seated.push({
+          x: sx,
+          z: sz,
+          yaw: ry + Math.PI,
+          look: lookFor(100 + k, r() < 0.8 ? 'scientist' : 'worker'),
+        });
       }
       chairs.push({ p: [cx, 0.5, cz + 0], s: [0.5, 0.08, 0.5], ry });
     }
@@ -335,16 +339,18 @@ export function ConsoleRings() {
       instanced(backs, std({ color: '#151a20', roughness: 0.5, metalness: 0.5 })),
       instanced(strip, glow(PALETTE.cyan, 1.4)),
       instanced(chairs, std({ color: '#262d35', roughness: 0.7 })),
-      instanced(coat, std({ color: '#e8ecef', roughness: 0.7, metalness: 0.05 })),
-      instanced(legs, std({ color: '#2c3440', roughness: 0.8, metalness: 0.1 })),
-      instanced(heads, std({ color: '#c4936c', roughness: 0.8, metalness: 0.05 })),
       ...scr.map((list, k) => instanced(list, screenMats[k]!, plane)),
     );
     for (const m of g.children as THREE.Mesh[]) m.receiveShadow = true;
     (g.children[0] as THREE.Mesh).castShadow = true; // desk bodies
-    return g;
+    return { g, seated };
   }, []);
-  return <primitive object={group} />;
+  return (
+    <>
+      <primitive object={group.g} />
+      <CrewCrowd members={group.seated} pose={SEATED_TYPING} />
+    </>
+  );
 }
 
 // --- Railing ring and floor marks -------------------------------------------------------------------
@@ -412,7 +418,7 @@ export function Galleries() {
     const winWarm: Inst[] = [];
     const cols: Inst[] = [];
     const desks: Inst[] = [];
-    const crew: Inst[] = [];
+    const crew: CrowdMember[] = [];
     const D = GALLERY_DEPTH;
     // Each wall described by: along-axis, fixed coord, and a function placing (u, depth offset).
     const walls = [
@@ -454,7 +460,13 @@ export function Galleries() {
             desks.push({ p: [dx, y + 0.45, dz], s: [1.6, 0.9, 0.7], ry: w.ry });
             if (r() > 0.4) {
               const [cx, cz] = w.put(u, 1.9);
-              crew.push({ p: [cx, y + 0.9, cz], s: [0.45, 1.6, 0.3], ry: w.ry });
+              crew.push({
+                x: cx,
+                y,
+                z: cz,
+                yaw: w.ry + Math.PI,
+                look: lookFor(300 + crew.length, 'scientist'),
+              });
             }
           }
       }
@@ -472,11 +484,15 @@ export function Galleries() {
       instanced(winWarm, glow('#ffc890', 1.3)),
       instanced(cols, std({ color: '#3a444f', roughness: 0.5, metalness: 0.5 })),
       instanced(desks, std({ color: '#3a444f', roughness: 0.5, metalness: 0.4 })),
-      instanced(crew, std({ color: '#e8ecef', roughness: 0.7, metalness: 0.05 })),
     );
-    return g;
+    return { g, crew };
   }, []);
-  return <primitive object={group} />;
+  return (
+    <>
+      <primitive object={group.g} />
+      <CrewCrowd members={group.crew} pose={STANDING_CONSOLE} />
+    </>
+  );
 }
 
 // --- Front walls: instrument cabinet banks ----------------------------------------------------------

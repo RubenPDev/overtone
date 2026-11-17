@@ -13,6 +13,8 @@ import { useWorld } from '../state/world';
 import { PALETTE } from '../styles/palette';
 import { isWalkable, rectContains, slideMove } from '../world/geometry';
 import type { Interactable } from '../world/types';
+import { useCrewCharacter } from './crew/Character';
+import { lookFor } from './crew/looks';
 import { glowTexture } from './textures';
 import { stage } from './stage';
 
@@ -26,7 +28,7 @@ function angleLerp(a: number, b: number, t: number) {
   return a + d * t;
 }
 
-/** The Operator: movement, placeholder walk cycle, selection ring, interact detection and space triggers. */
+/** The Operator: movement, animation, selection ring, interact detection and space triggers. */
 export function Player({
   interactables,
   coreAt,
@@ -39,27 +41,14 @@ export function Player({
 }) {
   const root = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);
-  const legL = useRef<THREE.Group>(null);
-  const legR = useRef<THREE.Group>(null);
-  const armL = useRef<THREE.Group>(null);
-  const armR = useRef<THREE.Group>(null);
   const ring = useRef<THREE.Mesh>(null);
-  const phase = useRef(0);
+  const look = useMemo(() => lookFor(0, 'operator'), []);
+  const operator = useCrewCharacter(look, 0);
   const fired = useRef(false);
   const pushing = useLogistics((s) => s.cart.attached);
 
   const mats = useMemo(
     () => ({
-      vest: new THREE.MeshStandardMaterial({ color: '#ff8a2a', roughness: 0.7 }),
-      stripe: new THREE.MeshStandardMaterial({
-        color: '#e8eef2',
-        emissive: '#cfd8df',
-        emissiveIntensity: 0.35,
-      }),
-      trousers: new THREE.MeshStandardMaterial({ color: '#2b3a52', roughness: 0.85 }),
-      skin: new THREE.MeshStandardMaterial({ color: '#e0b48c', roughness: 0.8 }),
-      hat: new THREE.MeshStandardMaterial({ color: PALETTE.hazard, roughness: 0.4 }),
-      boot: new THREE.MeshStandardMaterial({ color: '#1b1f24', roughness: 0.9 }),
       ring: new THREE.MeshBasicMaterial({
         color: new THREE.Color(PALETTE.player).multiplyScalar(2.2),
         toneMapped: false,
@@ -138,17 +127,12 @@ export function Player({
     g.position.set(player.pos.x, 0, player.pos.z);
     body.current!.rotation.y = player.yaw;
 
-    // --- Placeholder walk / idle animation -------------------------------------
-    const moving = player.speed > 0.2;
-    phase.current += dt * (moving ? player.speed * 2.3 : 1.6);
-    const swing = moving ? Math.sin(phase.current) * Math.min(0.75, player.speed * 0.13) : 0;
-    legL.current!.rotation.x = swing;
-    legR.current!.rotation.x = -swing;
-    armL.current!.rotation.x = pushing ? -1.25 : controlling ? -0.7 : -swing * 0.8;
-    armR.current!.rotation.x = pushing ? -1.25 : controlling ? -0.7 : swing * 0.8;
-    body.current!.position.y = moving
-      ? Math.abs(Math.sin(phase.current)) * 0.06
-      : Math.sin(phase.current) * 0.012;
+    // --- Operator animation (procedural, see scene/crew/body.ts) ----------------
+    operator?.update(dt, {
+      speed: player.speed,
+      push: pushing ? 1 : 0,
+      hold: controlling ? 1 : 0,
+    });
     const pulse = 1 + Math.sin(state.clock.elapsedTime * 3) * 0.06;
     ring.current!.scale.setScalar(pulse);
 
@@ -189,53 +173,7 @@ export function Player({
       <mesh ref={ring} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]} material={mats.ring}>
         <ringGeometry args={[0.58, 0.68, 48]} />
       </mesh>
-      <group ref={body}>
-        {/* Legs pivot at the hip. */}
-        {[
-          [legL, -0.13],
-          [legR, 0.13],
-        ].map(([ref, x]) => (
-          <group key={x as number} ref={ref as React.RefObject<THREE.Group>} position={[x as number, 0.9, 0]}>
-            <mesh position={[0, -0.42, 0]} material={mats.trousers} castShadow>
-              <boxGeometry args={[0.2, 0.8, 0.24]} />
-            </mesh>
-            <mesh position={[0, -0.84, 0.05]} material={mats.boot} castShadow>
-              <boxGeometry args={[0.22, 0.12, 0.34]} />
-            </mesh>
-          </group>
-        ))}
-        <mesh position={[0, 1.22, 0]} material={mats.vest} castShadow>
-          <boxGeometry args={[0.52, 0.66, 0.32]} />
-        </mesh>
-        <mesh position={[0, 1.1, 0.165]} material={mats.stripe}>
-          <boxGeometry args={[0.53, 0.06, 0.01]} />
-        </mesh>
-        <mesh position={[0, 1.32, 0.165]} material={mats.stripe}>
-          <boxGeometry args={[0.53, 0.06, 0.01]} />
-        </mesh>
-        {[
-          [armL, -0.33],
-          [armR, 0.33],
-        ].map(([ref, x]) => (
-          <group key={x as number} ref={ref as React.RefObject<THREE.Group>} position={[x as number, 1.5, 0]}>
-            <mesh position={[0, -0.3, 0]} material={mats.vest} castShadow>
-              <boxGeometry args={[0.14, 0.6, 0.16]} />
-            </mesh>
-            <mesh position={[0, -0.64, 0]} material={mats.skin}>
-              <boxGeometry args={[0.12, 0.1, 0.12]} />
-            </mesh>
-          </group>
-        ))}
-        <mesh position={[0, 1.72, 0]} material={mats.skin} castShadow>
-          <sphereGeometry args={[0.19, 16, 12]} />
-        </mesh>
-        <mesh position={[0, 1.82, 0]} material={mats.hat} castShadow>
-          <sphereGeometry args={[0.215, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2]} />
-        </mesh>
-        <mesh position={[0, 1.82, 0.04]} material={mats.hat}>
-          <cylinderGeometry args={[0.27, 0.27, 0.03, 20]} />
-        </mesh>
-      </group>
+      <group ref={body}>{operator && <primitive object={operator.root} />}</group>
     </group>
   );
 }

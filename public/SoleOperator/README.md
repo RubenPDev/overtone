@@ -233,6 +233,38 @@ Volumes (master, effects, ambience) are in Settings.
 3. Machines with live state: drive a `Bed` from `updateAudio()` (or the room's own `useFrame`),
    positioned with `placeAt({ x, z })`.
 
+## Characters
+
+The Operator and every crew member use the rigged low-poly humans from Blender
+(`NewHumanArmature_Rigged.blend`). `tools/export_crew.py` turns them into `public/models/crew.glb`:
+
+```
+blender -b NewHumanArmature_Rigged.blend --python tools/export_crew.py -- public/models/crew.glb
+```
+
+- **Three bases** (Luis, Tom, Sam) on the shared 43-bone rig. Sam is given a copy of Luis's
+  worker kit, so every base can wear a hard hat, hi-vis vest and tool belt.
+- **One mesh, one material, one draw call per character.** The export joins each character's
+  parts and writes a slot id per face (skin, top, pants, shoes, hair, hat, vest, reflective
+  stripes, belt) into the vertex colours. The crew shader (`scene/crew/material.ts`) colours
+  each slot from a per-character palette. A look (`scene/crew/looks.ts`) is a base, a palette,
+  the accessories to leave out, the Female shape key and a height, and `lookFor(seed, role)`
+  makes operators, scientists, workers and casual staff from a seed.
+- **Procedural animation** (`scene/crew/body.ts`). There are no animation clips. Bones are posed
+  every frame from a few blended weights: walk/run (cycle driven by distance, so feet don't
+  slide), sit, type, push the cart, work a console, read a clipboard, plus idle breathing and
+  looking around. To add a pose, add a weight to `Drive`/`Motion` and its term in
+  `CrewBody.pose`.
+- **Background crew** (the console rings and galleries in Reactor Control) use a decimated LOD of
+  each base, posed once on the CPU and drawn as one `InstancedMesh` per base, each instance with
+  its own palette row (`CrewCrowd`).
+- Components: `SeatedNpc`, `StandingNpc` and `WalkingNpc` in `scene/Npc.tsx` (pass `look` to pin
+  a specific person), and the Operator in `scene/Player.tsx`. Characters appear once the model
+  has loaded. Loading starts with the 3D code and never blocks a room.
+
+To change the characters, edit the .blend and re-run the export. New outfit pieces need a material
+whose name maps to a slot in `SLOTS` (export script) and `SLOT` (`looks.ts`).
+
 ## Architecture
 
 ```
